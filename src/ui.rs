@@ -6,6 +6,7 @@ use std::io;
 
 use anstream::{eprintln, println};
 use anstyle::{AnsiColor, Style};
+use cli_table::{Cell, CellStruct, Style as table_style, Table, format::Justify};
 
 use crate::todo::Todo;
 
@@ -26,17 +27,48 @@ pub fn print_todos(todos: &[Todo]) {
 
     let total = todos.len();
     let done = todos.iter().filter(|t| t.done).count();
-    // Right-align ids so the text lines up once ids reach two digits
-    let id_width = todos.iter().map(|t| t.id).max().unwrap_or(0).to_string().len();
 
-    println!("\n  {BOLD}Todos{BOLD:#}\n");
-    for Todo { id, text, done } in todos {
-        if *done {
-            println!("  {GREEN}✔{GREEN:#} {DIM}{id:>id_width$}{DIM:#}  {STRUCK}{text}{STRUCK:#}");
-        } else {
-            println!("  {CYAN}○{CYAN:#} {DIM}{id:>id_width$}{DIM:#}  {text}");
-        }
-    }
+    // TABLE IMPLEMENTATION
+    let rows: Vec<Vec<CellStruct>> = todos
+        .iter()
+        .map(|todo| {
+            vec![
+                todo.id.cell().justify(Justify::Right),
+                todo.text.as_str().cell(),
+                if todo.done { "x" } else { "" }
+                    .cell()
+                    .justify(Justify::Center),
+            ]
+        })
+        .collect();
+
+    let table = rows
+        .table()
+        .title(vec![
+            "ID".cell().bold(true),
+            "Task".cell().bold(true),
+            "Done".cell().bold(true),
+        ])
+        .bold(true);
+    println!("{}", table.display().unwrap());
+
+    // Right-align ids so the text lines up once ids reach two digits
+    // let id_width = todos
+    //     .iter()
+    //     .map(|t| t.id)
+    //     .max()
+    //     .unwrap_or(0)
+    //     .to_string()
+    //     .len();
+
+    // println!("\n  {BOLD}Todos{BOLD:#}\n");
+    // for Todo { id, text, done } in todos {
+    //     if *done {
+    //         println!("  {GREEN}✔{GREEN:#} {DIM}{id:>id_width$}{DIM:#}  {STRUCK}{text}{STRUCK:#}");
+    //     } else {
+    //         println!("  {CYAN}○{CYAN:#} {DIM}{id:>id_width$}{DIM:#}  {text}");
+    //     }
+    // }
 
     let filled = done * BAR_WIDTH / total;
     let (full, rest) = ("━".repeat(filled), "─".repeat(BAR_WIDTH - filled));
@@ -44,11 +76,17 @@ pub fn print_todos(todos: &[Todo]) {
 }
 
 pub fn print_added(todo: &Todo) {
-    println!("{CYAN}+{CYAN:#} Added {DIM}#{}{DIM:#} {}", todo.id, todo.text);
+    println!(
+        "{CYAN}+{CYAN:#} Added {DIM}#{}{DIM:#} {}",
+        todo.id, todo.text
+    );
 }
 
 pub fn print_done(todo: &Todo) {
-    println!("{GREEN}✔{GREEN:#} Done {DIM}#{}{DIM:#} {}", todo.id, todo.text);
+    println!(
+        "{GREEN}✔{GREEN:#} Done {DIM}#{}{DIM:#} {}",
+        todo.id, todo.text
+    );
 }
 
 pub fn print_error(error: &io::Error) {

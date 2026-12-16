@@ -13,5 +13,10 @@
     "id": 3,
     "text": "lmao",
     "done": false
+  },
+  {
+    "id": 4,
+    "text": "Need to work on the figma",
+    "done": true
   }
 ]
