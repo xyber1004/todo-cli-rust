@@ -1,88 +1,43 @@
-use std::{fs, io::{self}};
-use serde::{Deserialize, Serialize};
-use clap::{Parser, Subcommand};
+mod cli;
+mod storage;
+mod todo;
+mod ui;
 
-const FILE: &str = "todos.json";
+use std::{io, process::ExitCode};
 
-/// CLI
-#[derive(Parser, Debug)]
-struct Cli {
-    #[command(subcommand)]
-    command: Command
-}
+use clap::Parser;
 
-#[derive(Subcommand, Debug)]
-enum Command {
-    Add { text: String },
-    List,
-    Done { id: usize }
-}
+use cli::{Cli, Command};
 
-/// TODO Model
-#[derive(Debug, Serialize, Deserialize)]
-pub struct Todo {
-    id: usize,
-    text: String,
-    done: bool,
-}
-
-fn print_todos(todos: &[Todo]) {
-    for todo in todos {
-        let mark = if todo.done { "x" } else { " " };
-        println!("[{mark}] {}. {}", todo.id, todo.text)
-    }
-}
-
-fn add(todos: &mut Vec<Todo>, text: String) {
-    let id = todos.iter().map(|t| t.id).max().unwrap_or(0) + 1;
-    todos.push(Todo { id, text, done: false });
-}
-
-fn load() -> io::Result<Vec<Todo>> {
-    match fs::read_to_string(FILE) {
-        Ok(contents) => Ok(serde_json::from_str(&contents)?),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(e),
-    }
-}
-
-fn save(todos: &[Todo]) -> io::Result<()> {
-    let json = serde_json::to_string_pretty(todos)?;
-
-    // Make temp file and then save
-    let tmp = format!("{FILE}.tmp");
-    fs::write(&tmp, json)?;
-    fs::rename(&tmp, FILE)
-}
-
-fn done(todos: &mut [Todo], id: usize) -> io::Result<()> {
-    match todos.iter_mut().find(|t| t.id == id) {
-        Some(t) => {
-            t.done = true;
-            Ok(())
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            ui::print_error(&e);
+            ExitCode::FAILURE
         }
-        None => Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            format!("no todo with id {id}"),
-        )),
     }
 }
 
-/// MAIN
-fn main() -> io::Result<()> {
-    let mut todos = load()?; 
-    let cli = Cli::parse();
+fn run(cli: Cli) -> io::Result<()> {
+    let mut todos = storage::load()?;
 
     match cli.command {
         Command::Add { text } => {
-            add(&mut todos, text);
-            save(&todos)?;
-        },
-        Command::List => print_todos(&todos),
+            todo::add(&mut todos, text);
+            storage::save(&todos)?;
+            if let Some(added) = todos.last() {
+                ui::print_added(added);
+            }
+        }
+        Command::List => ui::print_todos(&todos),
         Command::Done { id } => {
-            done(&mut todos, id)?;
-            save(&todos)?;
-        },
+            todo::done(&mut todos, id)?;
+            storage::save(&todos)?;
+            if let Some(finished) = todos.iter().find(|t| t.id == id) {
+                ui::print_done(finished);
+            }
+        }
     }
 
     Ok(())
